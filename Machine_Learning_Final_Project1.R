@@ -1,5 +1,4 @@
 
-
 # TELCO CUSTOMER CHURN PROJECT
 
 # PROJECT DESCRIPTION
@@ -264,7 +263,9 @@ table(telco_data$Churn)
 # Calculate the percentage distribution.
 round(prop.table(table(telco_data$Churn)) * 100, 2)
 
-# This means that 73.46% of customers have churned and 26.54% have remained
+# Approximately 73.46% of customers have remained with the company,
+# while 26.54% have discontinued their services. This indicates
+# a moderate class imbalance in the dependent variable.
 
 # Confirm dataset dimensions.
 dim(telco_data)
@@ -306,20 +307,17 @@ ggplot(telco_data, aes(x = Churn, fill = Churn)) +
   theme_minimal() +
   theme(legend.position = "none")
 
-
-
-
-
-
-
-
-
-
-
-
+# The graph indicates a clear imbalance in the target variable, with
+# over 5,000 customers classified as having not churned (No), compared
+# with just under 2,000 customers who have churned (Yes). This indicates
+# that customer retention is more common than customer attrition within
+# the dataset. The imbalance should be considered during model evaluation,
+# as accuracy alone may not provide a reliable measure of performance.
 
 # Calculate the percentage distribution of customer churn.
 round(prop.table(table(telco_data$Churn)) * 100, 2)
+
+# 73.46% for (NO) and 26.54% for (YES)
 
 # Relationship between contract type and churn
 
@@ -334,15 +332,12 @@ ggplot(telco_data, aes(x = Contract, fill = Churn)) +
   scale_y_continuous(labels = scales::percent) +
   theme_minimal()
 
-
-
-
-
-
-
-
-
-
+# Customers with month-to-month contracts exhibit the highest churn
+# rate, at approximately 43%, compared with 11% for one-year contracts
+# and 3% for two-year contracts. This suggests that longer contractual
+# commitments are associated with greater customer retention.
+# Contract type may therefore be an important predictor of customer
+# churn in subsequent classification models.
 
 # Relationship between tenure and churn
 
@@ -356,13 +351,12 @@ ggplot(telco_data, aes(x = Churn, y = tenure, fill = Churn)) +
   theme_minimal() +
   theme(legend.position = "none")
 
-
-
-
-
-
-
-
+# Customers who have not churned exhibit a substantially higher
+# median tenure of approximately 38 months, compared with 10 months
+# for customers who have churned. This suggests that customers with
+# shorter service histories are more likely to discontinue their
+# subscriptions. Tenure may therefore be an important predictor
+# of customer churn and long-term customer retention.
 
 # Relationship between monthly charges and churn
 
@@ -376,14 +370,13 @@ ggplot(telco_data, aes(x = Churn, y = MonthlyCharges, fill = Churn)) +
   theme_minimal() +
   theme(legend.position = "none")
 
-
-
-
-
-
-
-
-
+# Customers who have churned exhibit higher median monthly charges
+# of approximately 80, compared with 65 for customers who have not
+# churned. Retained customers also demonstrate greater variability
+# in monthly charges, as indicated by the wider interquartile range.
+# These findings suggest an association between higher monthly
+# charges and customer churn, highlighting MonthlyCharges as a
+# potentially relevant predictor in subsequent classification models.
 
 # Relationship between internet service and churn
 
@@ -398,13 +391,12 @@ ggplot(telco_data, aes(x = InternetService, fill = Churn)) +
   scale_y_continuous(labels = scales::percent) +
   theme_minimal()
 
-
-
-
-
-
-
-
+# Customers using fibre optic internet services exhibit the highest
+# churn rate of approximately 42%, compared with 19% for DSL users
+# and 7% for customers without internet services. These differences
+# suggest that customer churn is associated with the type of internet
+# service subscribed to. InternetService may therefore contribute
+# meaningful predictive information to the classification models.
 
 # Relationship between payment method and churn
 
@@ -422,12 +414,13 @@ ggplot(telco_data, aes(x = PaymentMethod, fill = Churn)) +
     axis.text.x = element_text(angle = 25, hjust = 1)
   )
 
-
-
-
-
-
-
+# Customers using electronic checks exhibit the highest churn rate
+# of approximately 45%, compared with 19% for mailed checks,
+# 17% for automatic bank transfers and 15% for automatic credit
+# card payments. These findings suggest that automatic payment
+# methods are associated with greater customer retention.
+# PaymentMethod may therefore serve as a relevant predictor
+# of customer churn in subsequent classification models.
 
 # ANALYSIS:
 # The exploratory analysis examines the distribution of the
@@ -448,11 +441,128 @@ ggplot(telco_data, aes(x = PaymentMethod, fill = Churn)) +
 # and will require further investigation through classification
 # modelling.
 
-system("git --version")
+################################################################################
+#
+# SECTION 3: PREPERATION FOR CLASSIFICATION MODELLING
+#
+################################################################################
 
-system('git config --global user.email "samhyddeee@gmail.com"')
+# step 1: DEFINING THE MODELLING DATASET
 
-system('git config --global user.name "Sam Hyde"')
+# A separate modelling dataset is created to preserve the original
+# cleaned dataset and ensure consistency across classification models.
 
-Sys.which("git")
+# The customerID variable is excluded because it represents a unique
+# customer identifier rather than a meaningful explanatory characteristic.
+# Its inclusion could introduce irrelevant information into the models.
+
+model_data <- telco_data %>%
+  select(-customerID)
+
+# Examine the dimensions and structure of the modelling dataset.
+
+dim(model_data)
+glimpse(model_data)
+
+# step 2: PARTITIONING THE DATASET
+
+# The modelling dataset is divided into training and testing subsets
+# to facilitate model development and independent performance evaluation.
+
+# A fixed random seed is established to ensure reproducibility
+# and consistency across the classification models.
+
+set.seed(123)
+
+# A temporary row identifier is assigned to each observation to
+# ensure that the training and testing datasets remain mutually
+# exclusive during the partitioning procedure.
+
+split_data <- model_data %>%
+  mutate(row_id = row_number())
+
+# Verify the dimensions of the temporary dataset.
+
+dim(split_data)
+
+# Stratified random sampling is implemented to preserve the
+# proportional distribution of customer churn across both subsets.
+
+# Approximately 80% of observations from each category of the
+# dependent variable are allocated to the training dataset.
+
+train_data <- split_data %>%
+  group_by(Churn) %>%
+  slice_sample(prop = 0.80) %>%
+  ungroup()
+
+# The remaining observations are allocated to the testing dataset.
+# This ensures that observations used during model estimation
+# are not included in the final predictive evaluation.
+
+test_data <- split_data %>%
+  filter(!row_id %in% train_data$row_id)
+
+# Confirm that there is no overlap between the two subsets.
+
+length(intersect(train_data$row_id, test_data$row_id))
+
+# Remove temporary row identifiers following dataset partitioning
+# to prevent their inclusion as explanatory variables.
+
+train_data <- train_data %>%
+  select(-row_id)
+
+test_data <- test_data %>%
+  select(-row_id)
+
+
+
+# step 3: VALIDATION OF DATASET PARTIONING
+
+# Examine the dimensions of the training and testing datasets.
+
+dim(train_data)
+dim(test_data)
+
+# The modelling dataset was successfully partitioned into a training datset
+# containing 5634 observations and a testing dataset containing 1409 
+# observations, representing an approximately 80:20 allocation of the orignal
+# sample.
+
+
+# Examine the frequency distribution of customer churn.
+
+table(train_data$Churn)
+table(test_data$Churn)
+
+# The training dataset contains 4139 retained customers and 1495 churned
+# customers, while the testing dataset contains 1035 retained customers and 374
+# churned customers.
+
+# Assess whether stratified sampling has preserved the proportional distribution
+# of the dependent variable.
+
+round(prop.table(table(train_data$Churn)) * 100, 2)
+round(prop.table(table(test_data$Churn)) * 100, 2)
+
+# The proportional distribution of customer churn is consistent across both the
+# training and testing datasets, with 73.46% of customers classified as
+# non-churned and 26.54% as churned.
+
+# These results show that stratified sampling has successfully maintained the
+# original class distribution across both datasets, allowing for a fair
+# comparison of model performance.
+
+# The class imbalance should still be considered when evaluating the models,
+# as accuracy alone may not reflect how well they predict customer churn.
+
+
+
+
+
+
+
+
+
 
