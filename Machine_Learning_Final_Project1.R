@@ -557,6 +557,342 @@ round(prop.table(table(test_data$Churn)) * 100, 2)
 # The class imbalance should still be considered when evaluating the models,
 # as accuracy alone may not reflect how well they predict customer churn.
 
+################################################################################
+#
+# SECTION 4: BINARY LOGISTIC REGRESSION (GLM)
+#
+################################################################################
+
+# STEP 1: MODEL ESTIMATION
+
+# Confirm that No is the reference category and Yes is the outcome of interest.
+
+levels(train_data$Churn)
+
+# STEP 2: LOGISTIC REGRESSION MODEL ESTIMATION
+
+# The logistic regression model is fitted using the training dataset,
+# consisting of 5,634 customer observations.
+
+# All 19 explanatory variables are initially included to establish
+# a comprehensive baseline model.
+
+logistic_model <- glm(
+  Churn ~ .,
+  data = train_data,
+  family = binomial(link = "logit")
+)
+
+# STEP 3: EXAMINATION OF MODEL RESULTS
+
+# Generate a statistical summary of the fitted logistic regression model to
+# examine coefficient estimates, standard errors,statistical significance and
+# overall model fit.
+
+summary(logistic_model)
+
+# ANALYSIS:
+
+# The initial logistic regression model identifies several statistically
+# significant predictors of customer churn, including tenure, contract
+# type, senior citizen status, payment method and total charges.
+
+# Customers with longer tenure and longer contractual commitments
+# exhibit lower estimated odds of churn, supporting the findings
+# identified during exploratory data analysis.
+
+# The reduction in deviance from 6519.5 to 4657.0 indicates that
+# including the explanatory variables improves the overall model fit
+# compared with the intercept-only model.
+
+# However, seven coefficients could not be estimated due to
+# singularities, indicating redundancy among certain explanatory
+# variables. Further investigation is required before finalising
+# the logistic regression model.
+
+# STEP 4: INVESTIGATION OF MULTICOLLINEARITY
+
+# The initial model contains seven coefficients that could not
+# be estimated due to exact linear dependencies between predictors.
+
+# Identify coefficients affected by singularities.
+
+coef(logistic_model)[is.na(coef(logistic_model))]
+
+# Examine exact linear dependencies within the fitted model.
+
+alias(logistic_model)
+
+# ANALYSIS:
+
+# The results confirm perfect multicollinearity within the initial
+# logistic regression model, with seven coefficients returning NA values.
+
+# The alias analysis identifies exact linear dependencies between
+# phone service, internet service and their associated service categories.
+
+# These categories contain redundant information, preventing their
+# coefficients from being estimated independently.
+
+# Recoding the affected categories will address these dependencies
+# while retaining useful explanatory information.
+
+# STEP 5: ADRESSING REDUNDANT CATEGORICAL INFORMATION
+
+# Identify the internet-related explanatory variables that
+# contain redundant categorical information.
+
+service_vars <- c(
+  "OnlineSecurity",
+  "OnlineBackup",
+  "DeviceProtection",
+  "TechSupport",
+  "StreamingTV",
+  "StreamingMovies"
+)
+
+# Define a function to recode redundant service categories while retaining
+# information about service availability through the PhoneService and 
+# InternetService variables.
+
+recode_services <- function(data) {
+  data %>%
+    mutate(
+      across(
+        all_of(service_vars),
+        ~ factor(if_else(. == "No internet service",
+                         "No", as.character(.)))
+      ),
+      MultipleLines = factor(
+        if_else(MultipleLines == "No phone service",
+                "No", as.character(MultipleLines))))}
+
+# Apply the same recoding procedure to the training and testing datasets to
+# ensure consistency during modelling.
+
+train_glm <- recode_services(train_data)
+test_glm <- recode_services(test_data)
+
+# Verify that the redundant categories have been removed.
+
+lapply(train_glm[service_vars], levels)
+
+levels(train_glm$MultipleLines)
+
+# Confirm that all observations and explanatory variables
+# have been retained following the transformation.
+
+dim(train_glm)
+dim(test_glm)
+
+# Check that no missing values have been introduced.
+
+sum(is.na(train_glm))
+sum(is.na(test_glm))
+
+# STEP 6: REVISED LOGISTIC REGRESSION MODEL
+
+# Re-estimate the logistic regression model following the treatment of redundant
+# categorical information.
+
+logistic_model_refined <- glm(
+  Churn ~ .,
+  data = train_glm,
+  family = binomial(link = "logit"))
+
+# Examine the statistical summary of the revised model.
+
+summary(logistic_model_refined)
+
+# Verify whether the previously identified singularities have been successfully
+# resolved.
+
+sum(is.na(coef(logistic_model_refined)))
+
+# Examine whether any exact linear dependencies remain.
+
+alias(logistic_model_refined)
+
+# Check whether the model has successfully converged.
+
+logistic_model_refined$converged
+
+# ANALYSIS:
+
+# The revised model has successfully resolved all seven singularities, with no
+# remaining undefined coefficients.
+
+# The unchanged deviance and AIC values show that recoding the redundant
+# categories has preserved the original model fit.
+
+# Although the model has successfully converged, further checks are needed to
+# assess multicollinearity between the remaining explanatory variables.
+
+# step 7: ASSESSMENT OF MULTICOLLINEARITY
+
+# Although perfect multicollinearity has been resolved, strong relationships
+# may still exist between explanatory variables.
+
+# The Variance Inflation Factor (VIF) is used to assess whether
+# these relationships may affect the reliability of the
+# estimated regression coefficients.
+
+# Install and load the required package.
+
+install.packages("car")
+library(car)
+
+# Calculate the generalised variance inflation factors for the revised logistic
+# regression model.
+
+vif_results <- vif(logistic_model_refined)
+
+# Display the results.
+
+vif_results
+
+# ANALYSIS:
+
+# The VIF results show that multicollinearity remains between several 
+# explanatory variables, particularly MonthlyCharges, which has the highest
+# adjusted GVIF of 26.11.
+
+# This is likely due to the relationship between customer charges, tenure and
+# service subscriptions.
+
+# As the primary objective is predicting customer churn, all explanatory
+# variables are retained in the revised model.
+
+# However, the remaining multicollinearity is acknowledged as a limitation when
+# interpreting individual coefficients.
+
+# STEP 8: MODEL PREDICTIONS
+
+# Generate predicted probabilities of customer churn using the revised logistic 
+# regression model and testing dataset.
+
+logistic_probabilities <- predict(
+  logistic_model_refined,
+  newdata = test_glm,
+  type = "response")
+
+# Examine the first six predicted probabilities.
+
+head(logistic_probabilities)
+
+# Apply a classification threshold of 0.5 to convert predicted probabilities
+# into binary churn classifications.
+
+logistic_predictions <- factor(
+  ifelse(logistic_probabilities >= 0.5, "Yes", "No"),
+  levels = c("No", "Yes"))
+
+# Examine the distribution of predicted classifications.
+
+table(logistic_predictions)
+
+# STEP 9: MODEL PERFORMANCE EVALUATION
+
+# Construct a confusion matrix to compare predicted
+# classifications against actual customer churn outcomes.
+
+logistic_cm <- table(
+  Actual = test_glm$Churn,
+  Predicted = logistic_predictions
+)
+
+logistic_cm
+
+# The confusion matrix shows that the model correctly classified 1153 out of
+# 1409 customers, achieving an accuracy of 81.83%.
+
+# However, 153 customers who churned were incorrectly classified as retained, 
+# suggesting that the model is more effective at identifying customers who
+# remain with the company.
+
+# Extract values from the confusion matrix.
+
+TN <- logistic_cm["No", "No"]
+FP <- logistic_cm["No", "Yes"]
+FN <- logistic_cm["Yes", "No"]
+TP <- logistic_cm["Yes", "Yes"]
+
+# Calculate classification performance metrics.
+
+logistic_accuracy <- (TP + TN) / sum(logistic_cm)
+
+logistic_precision <- TP / (TP + FP)
+
+logistic_recall <- TP / (TP + FN)
+
+logistic_specificity <- TN / (TN + FP)
+
+logistic_f1 <- 2 * (logistic_precision * logistic_recall) /
+  (logistic_precision + logistic_recall)
+
+# Create a summary table of the performance metrics.
+
+logistic_metrics <- data.frame(
+  Accuracy = logistic_accuracy,
+  Precision = logistic_precision,
+  Recall = logistic_recall,
+  Specificity = logistic_specificity,
+  F1_Score = logistic_f1)
+
+# Display the results to four decimal places.
+
+round(logistic_metrics, 4)
+
+# ANALYSIS:
+
+# The logistic regression model achieved an accuracy of 81.83%,
+# with a precision of 68.21% and an F1-score of 63.32%.
+
+# However, the lower recall of 59.09% compared to a specificity
+# of 90.05% shows that the model is better at identifying
+# retained customers than those who churn.
+
+# This highlights why accuracy alone is not sufficient when
+# evaluating performance on an imbalanced dataset.
+
+# ROC CURVE AND AREA UNDER THE CURVE (AUC)
+
+# Install and load the required package.
+
+install.packages("pROC")
+library(pROC)
+
+# Generate the ROC curve using predicted probabilities.
+
+logistic_roc <- roc(
+  response = test_glm$Churn,
+  predictor = logistic_probabilities,
+  levels = c("No", "Yes"),
+  direction = "<"
+)
+
+# Calculate the Area Under the Curve (AUC).
+
+auc(logistic_roc)
+
+# Plot the ROC curve.
+
+plot(
+  logistic_roc,
+  col = "steelblue",
+  lwd = 2,
+  main = "ROC Curve - Logistic Regression",
+  legacy.axes = TRUE
+)
+
+# ANALYSIS:
+
+# The ROC curve remains well above the diagonal reference line,
+# indicating that the model performs better than random classification.
+
+# An AUC of 0.8465 demonstrates a good ability to distinguish
+# between customers who churn and those who remain with the company.
+
 
 
 
