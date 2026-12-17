@@ -27,7 +27,7 @@
 # needs to be completed once.
 
 # Install tidyverse package
-install.packages("tidyverse")
+# install.packages("tidyverse")
 
 # The library() function loads the installed package into the current R session,
 # allowing its functions to be used.
@@ -245,8 +245,8 @@ categorical_vars <- c(
 telco_data <- telco_data %>%
   mutate(across(all_of(categorical_vars), as.factor),
          
-         # SeniorCitizen is coded numerically as 0 and 1,
-         # but represents a binary categorical characteristic.
+# SeniorCitizen is coded numerically as 0 and 1, but represents a binary
+# categorical characteristic.
          
          SeniorCitizen = factor(SeniorCitizen,levels = c(0, 1),
                                 labels = c("No", "Yes")))
@@ -739,7 +739,8 @@ logistic_model_refined$converged
 
 # Install and load the required package.
 
-install.packages("car")
+# install.packages("car")
+
 library(car)
 
 # Calculate the generalised variance inflation factors for the revised logistic
@@ -859,7 +860,8 @@ round(logistic_metrics, 4)
 
 # Install and load the required package.
 
-install.packages("pROC")
+# install.packages("pROC")
+
 library(pROC)
 
 # Generate the ROC curve using predicted probabilities.
@@ -901,8 +903,8 @@ plot(
 
 # STEP 1: INSTALL REQUIRED PACKAGES
 
-install.packages("rpart")
-install.packages("rpart.plot")
+# install.packages("rpart")
+# install.packages("rpart.plot")
 
 # Load the required packages.
 
@@ -1165,6 +1167,417 @@ plot(
 # SECTION 6:DEEP NEURAL NETWORK CLASSIFICATION
 #
 ################################################################################
+
+# STEP 1: INSTALL AND LOAD REQUIRED PACKAGES:
+
+# install.packages("keras3")
+# install.packages("tensorflow")
+
+# Load the required packages.
+
+library(keras3)
+library(tensorflow)
+
+# Install Keras and its TensorFlow backend.
+
+# reticulate::install_python(version = "3.11.9")
+
+# keras3::install_keras(backend = "tensorflow")
+
+# reticulate::virtualenv_starter(all = TRUE)
+
+
+# verification of installation
+
+library(keras3)
+library(tensorflow)
+
+tensorflow::tf_config()
+
+# STEP 2: VERIFICATION OF EXISTING DATASETS
+
+# Verify that the original training and testing datasets remain available
+# following the automatic R session restart.
+
+dim(train_data)
+dim(test_data)
+
+# Using the same training and testing datasets across all three classification
+# models ensures consistency and supports a fair comparison of model performance.
+
+# STEP 3: DATA PREPARATION, NUMERICAL ENCODING AND SCALING
+
+# Unlike the previous two models, neural networks require numerical inputs. 
+# Therefore, the categorical variables need to be encoded and the numerical 
+# variables scaled before training the model.
+
+# Split the existing training data into an 80% training subset and a 20% 
+# validation subset.
+
+# The validation data will help monitor how well the model learns and whether
+# it begins to overfit during training.The original testing data will remain
+# unchanged and will only be used to evaluate the final model.
+
+set.seed(123)
+
+# Create a temporary row identifier to keep track of observations.
+
+# Reload tidyverse following the R session restart to access the functions
+# required for data preparation.
+
+library(tidyverse)
+
+dnn_data <- train_data %>%
+  mutate(row_id = row_number())
+
+# Select 80% of the observations from each churn category to maintain a similar
+# class distribution.
+
+dnn_train <- dnn_data %>%
+  group_by(Churn) %>%
+  slice_sample(prop = 0.80) %>%
+  ungroup()
+
+# Use the remaining observations for validation.
+
+dnn_validation <- dnn_data %>%
+  filter(!row_id %in% dnn_train$row_id)
+
+# Remove the temporary row identifier as it is no longer needed.
+
+dnn_train <- dnn_train %>%
+  select(-row_id)
+
+dnn_validation <- dnn_validation %>%
+  select(-row_id)
+
+# Check the size of each dataset.
+
+dim(dnn_train)
+dim(dnn_validation)
+dim(test_data)
+
+# Check whether the proportion of churned and retained customers remains similar
+# across both subsets.
+
+round(prop.table(table(dnn_train$Churn)) * 100, 2)
+round(prop.table(table(dnn_validation$Churn)) * 100, 2)
+
+# ANALYSIS:
+# The original training data has been successfully divided into 4,507 training 
+# observations and 1,127 validation observations, while the testing data remains
+# unchanged. Both subsets have almost identical churn proportions, showing that
+# stratified sampling has preserved the original class distribution.
+
+# STEP 4:  NUMERICAL ENCODING OF CATEGORICAL VARIABLES
+
+# Convert categorical variables into binary columns (0 and 1) so the neural
+# network can process them without assuming an order between categories.
+
+# Separate the explanatory variables from the target variable.
+
+dnn_train_x <- dnn_train %>% select(-Churn)
+dnn_validation_x <- dnn_validation %>% select(-Churn)
+dnn_test_x <- test_data %>% select(-Churn)
+
+# Identify the categorical predictors.
+
+dnn_categorical <- sapply(dnn_train_x, is.factor)
+
+# Retain all categories when encoding the predictors.
+
+dnn_contrasts <- lapply(
+  dnn_train_x[dnn_categorical],
+  contrasts,
+  contrasts = FALSE
+)
+
+# Apply the same encoding across all three datasets.
+
+x_train <- model.matrix(
+  ~ . - 1,
+  data = dnn_train_x,
+  contrasts.arg = dnn_contrasts)
+
+x_validation <- model.matrix(
+  ~ . - 1,
+  data = dnn_validation_x,
+  contrasts.arg = dnn_contrasts)
+
+x_test <- model.matrix(
+  ~ . - 1,
+  data = dnn_test_x,
+  contrasts.arg = dnn_contrasts)
+
+# Check the dimensions of the encoded datasets.
+
+dim(x_train)
+dim(x_validation)
+dim(x_test)
+
+# Check that the encoded columns match across all datasets.
+
+identical(colnames(x_train), colnames(x_validation))
+identical(colnames(x_train), colnames(x_test))
+
+# Number of predictors before encoding.
+
+ncol(dnn_train_x)
+
+# Number of predictors after encoding.
+
+ncol(x_train)
+
+# ANALYSIS:
+# Encoding increased the number of predictors from 19 to 46 without changing the
+# number of observations. All three datasets contain the same predictor columns,
+# ensuring consistency during training and evaluation.
+
+# STEP 5: SCALING NUMERICAL PREDICTORS
+
+# Scale the continuous predictors to prevent differences in measurement scales
+# from affecting model training.
+
+# Identify the continuous numerical predictors.
+
+numeric_vars <- c("tenure", "MonthlyCharges", "TotalCharges")
+
+# Calculate the mean and standard deviation using only the neural network 
+# training data.
+
+dnn_means <- colMeans(x_train[, numeric_vars])
+dnn_sds <- apply(x_train[, numeric_vars], 2, sd)
+
+# Scale the training predictors.
+
+x_train[, numeric_vars] <- scale(
+  x_train[, numeric_vars],
+  center = dnn_means,
+  scale = dnn_sds)
+
+# Apply the same scaling to the validation data.
+
+x_validation[, numeric_vars] <- scale(
+  x_validation[, numeric_vars],
+  center = dnn_means,
+  scale = dnn_sds)
+
+# Apply the same scaling to the testing data.
+
+x_test[, numeric_vars] <- scale(
+  x_test[, numeric_vars],
+  center = dnn_means,
+  scale = dnn_sds)
+
+# Check the mean and standard deviation after scaling.
+
+round(colMeans(x_train[, numeric_vars]), 4)
+round(apply(x_train[, numeric_vars], 2, sd), 4)
+
+# Check for missing values after preprocessing.
+
+sum(is.na(x_train))
+sum(is.na(x_validation))
+sum(is.na(x_test))
+
+# ANALYSIS:
+# All three numerical predictors have been successfully
+# standardised to a mean of 0 and a standard deviation of 1
+# in the training data.
+# No missing values were introduced during preprocessing.
+
+# STEP 6: ENCODING THE TARGET VARIABLE
+
+# Convert the target variable into binary numerical values, where 0 represents
+# retained customers and 1 represents churn.
+
+y_train <- as.numeric(dnn_train$Churn == "Yes")
+y_validation <- as.numeric(dnn_validation$Churn == "Yes")
+y_test <- as.numeric(test_data$Churn == "Yes")
+
+# Check the distribution of the encoded target variable.
+
+table(y_train)
+table(y_validation)
+table(y_test)
+
+# Check that the number of target values matches the number of observations
+# in each input matrix.
+
+length(y_train) == nrow(x_train)
+length(y_validation) == nrow(x_validation)
+length(y_test) == nrow(x_test)
+
+# ANALYSIS:
+# The target variable has been successfully converted into binary values while
+# preserving the original class distribution.The number of target values matches
+# the number of observations in each dataset.
+
+# STEP 7: CONSTRUCTION OF THE DEEP NEURAL NETWORK
+
+# Set a seed to support reproducibility.
+
+keras3::set_random_seed(123)
+
+# Build a neural network with two hidden layers. ReLU helps the model learn more
+# complex relationships, while sigmoid estimates the probability of a customer
+# churning.
+
+dnn_model <- keras_model_sequential() %>%
+  layer_dense(units = 32, activation = "relu",
+              input_shape = c(ncol(x_train))) %>%
+  layer_dense(units = 16, activation = "relu") %>%
+  layer_dense(units = 1, activation = "sigmoid")
+
+# Display the network architecture and model parameters.
+
+summary(dnn_model)
+
+# ANALYSIS:
+# The model contains two hidden layers with 32 and 16 neurons, followed by a
+# single output neuron. A total of 2,049 trainable parameters will be adjusted
+# during training to improve the model's predictions.
+
+# STEP 8: COMPILING THE NEURAL NETWORK
+
+# Use Adam to update the model's weights and biases. Binary cross-entropy
+# measures prediction error, while accuracy monitors performance during training.
+
+dnn_model %>% compile(
+  optimizer = "adam",
+  loss = "binary_crossentropy",
+  metrics = c("accuracy"))
+
+# step 9: TRAINING AND VALIDATION OF THE DEEP NEURAL NETWORK
+
+# Use early stopping to reduce the risk of overfitting by monitoring validation
+# loss during training.
+
+early_stopping <- callback_early_stopping(
+  monitor = "val_loss",
+  patience = 10,
+  restore_best_weights = TRUE)
+
+# Train the model using the training dataset and monitor its performance on the
+# validation dataset.
+
+dnn_history <- dnn_model %>% fit(
+  x_train, y_train,
+  epochs = 100,
+  batch_size = 32,
+  validation_data = list(x_validation, y_validation),
+  callbacks = list(early_stopping),
+  verbose = 1)
+
+# ANALYSIS:
+# Training stopped after 18 epochs as validation loss was no longer improving.
+# Training accuracy increased from 72.75% to 81.70%. Early stopping reduced the
+# risk of overfitting by restoring the weights from the best performing epoch.
+
+# STEP 10: VISUALISING TRAINING AND VALIDATION PERFORMANCE
+
+# Plot training and validation accuracy and loss to assess learning progress
+# and potential overfitting.
+
+plot(dnn_history)
+
+# ANALYSIS:
+# Training and validation accuracy gradually stabilise at around 81%. Training 
+# loss continues to decrease, while validation loss begins to increase slightly
+# after the initial improvement.This suggests early signs of overfitting,
+# supporting the use of early stopping.
+
+# STEP 11:  GENERATING PREDICTIONS
+
+# Generate predicted churn probabilities using the testing data.
+
+dnn_probabilities <- as.numeric(predict(dnn_model, x_test))
+
+# Display the first six predicted probabilities.
+
+head(dnn_probabilities)
+
+# Convert probabilities into classifications using a threshold of 0.5.
+
+dnn_predictions <- factor(ifelse(dnn_probabilities >= 0.5, "Yes", "No"),
+                          levels = c("No", "Yes"))
+
+# Examine the distribution of predicted classifications.
+
+table(dnn_predictions)
+
+# STEP 11: MODEL PERFORMANCE EVALUATION
+
+# CONFUSION MATRIX
+
+# Compare the predicted classifications with the actual churn outcomes in the
+# testing dataset.
+
+dnn_cm <- table(Actual = test_data$Churn,
+                Predicted = dnn_predictions)
+
+dnn_cm
+
+# ANALYSIS:
+# The model correctly classified 1,132 customers and incorrectly classified 277
+# customers. The model performs better at identifying retained customers than
+# those who churn.
+
+# CLASSIFICATION PERFORMANCE METRICS
+
+# Extract values from the confusion matrix.
+
+dnn_TN <- dnn_cm["No", "No"]
+dnn_FP <- dnn_cm["No", "Yes"]
+dnn_FN <- dnn_cm["Yes", "No"]
+dnn_TP <- dnn_cm["Yes", "Yes"]
+
+# Calculate classification performance metrics.
+dnn_accuracy <- (dnn_TP + dnn_TN) / sum(dnn_cm)
+dnn_precision <- dnn_TP / (dnn_TP + dnn_FP)
+dnn_recall <- dnn_TP / (dnn_TP + dnn_FN)
+dnn_specificity <- dnn_TN / (dnn_TN + dnn_FP)
+dnn_f1 <- 2 * (dnn_precision * dnn_recall) / (dnn_precision + dnn_recall)
+
+# Combine the performance metrics into a summary table.
+
+dnn_metrics <- data.frame(
+  Accuracy = dnn_accuracy,
+  Precision = dnn_precision,
+  Recall = dnn_recall,
+  Specificity = dnn_specificity,
+  F1_Score = dnn_f1)
+
+# Display the performance metrics.
+
+round(dnn_metrics, 4)
+
+# ANALYSIS:
+# The model achieved an accuracy of 80.34% and an F1-score of 60.03%. The higher
+# specificity compared to recall shows that the model is better at identifying
+# retained customers than those who churn. This may be partly influenced by the
+# class imbalance.
+
+# ROC CURVE AND AUC
+
+# Calculate the ROC curve using the predicted churn probabilities.
+
+dnn_roc <- roc(response = test_data$Churn,
+               predictor = dnn_probabilities,
+               levels = c("No", "Yes"),
+               direction = "<")
+
+
+# Calculate the area under the ROC curve.
+
+auc(dnn_roc)
+
+# Plot the ROC curve.
+
+plot(dnn_roc, col = "steelblue", lwd = 2,
+     main = "ROC Curve - Deep Neural Network",
+     legacy.axes = TRUE)
+
 
 
 
