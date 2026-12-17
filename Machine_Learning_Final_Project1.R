@@ -893,9 +893,278 @@ plot(
 # An AUC of 0.8465 demonstrates a good ability to distinguish
 # between customers who churn and those who remain with the company.
 
+################################################################################
+#
+# SECTION 5: DECISION TREE CLASSIFICATION
+#
+################################################################################
 
+# STEP 1: INSTALL REQUIRED PACKAGES
 
+install.packages("rpart")
+install.packages("rpart.plot")
 
+# Load the required packages.
+
+library(rpart)
+library(rpart.plot)
+
+# STEP 2: DECISION TREE MODEL ESTIMATION
+
+# Fit the decision tree model using the training dataset, including all 19
+# explanatory variables.
+
+# The classification method is specified because customer churn is represented
+# as a binary categorical outcome.
+
+set.seed(123)
+
+tree_model <- rpart(
+  Churn ~ .,
+  data = train_data,
+  method = "class",
+  parms = list(split = "gini")
+)
+
+# Examine the fitted decision tree model.
+
+print(tree_model)
+
+# ANALYSIS:
+
+# Contract type is selected as the first split, suggesting that it plays an 
+# important role in predicting customer churn.
+
+# Customers with month-to-month contracts, fibre optic internet and shorter
+# tenure exhibit higher probabilities of churn.
+
+# These findings support the relationships identified during exploratory data
+# analysis.
+
+# STEP 3: DECISION TREE VISUALISATION
+
+# Visualise the fitted decision tree to examine its structure, classification
+# rules and predicted outcomes.
+
+rpart.plot(
+  tree_model,
+  type = 2,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Decision Tree - Customer Churn"
+)
+
+# ANALYSIS:
+
+# The decision tree identifies contract type as the primary
+# variable for separating customers based on churn.
+
+# Customers with longer contractual commitments demonstrate lower churn
+# probabilities, while customers with monthly contracts, fibre optic internet
+# and shorter tenure demonstrate the highest probability of churn.
+
+# The visualisation highlights how interactions between explanatory variables
+# contribute to churn predictions.
+
+# STEP 4: ASSESSMENT OF TREE COMPLEXITY
+
+# Examine the complexity parameter table to assess model complexity and 
+# cross-validation error.
+
+printcp(tree_model)
+
+# ANALYSIS:
+
+# The results show that the tree with three splits has the lowest
+# cross-validation error at a CP value of 0.010702.
+
+# Although the larger tree performs better on the training data, it performs
+# slightly worse during cross-validation.
+
+# Therefore, the tree will be pruned to reduce unnecessary complexity and
+# minimise the risk of overfitting.
+
+# STEP 5: PRUNING THE DECSION TREE
+
+# Identify the complexity parameter associated with the lowest cross-validation
+# error.
+
+optimal_cp <- tree_model$cptable[
+  which.min(tree_model$cptable[, "xerror"]), "CP"
+]
+
+optimal_cp
+
+# Prune the original decision tree using the selected complexity parameter.
+
+tree_model_pruned <- prune(tree_model, cp = optimal_cp)
+
+# Examine the structure of the pruned decision tree.
+
+print(tree_model_pruned)
+
+# Visualise the pruned decision tree.
+
+rpart.plot(
+  tree_model_pruned,
+  type = 2,
+  extra = 104,
+  fallen.leaves = TRUE,
+  main = "Pruned Decision Tree - Customer Churn"
+)
+
+# ANALYSIS:
+
+# Pruning has reduced the decision tree from five splits to three, making the
+# model simpler and easier to interpret.
+
+# Contract type, internet service and tenure remain the key variables used to
+# predict customer churn.
+
+# The pruned tree is selected as the final model due to its lower
+# cross-validation error and reduced complexity.
+
+# STEP 6: MODEL PREDICTIONS
+
+# Generate predicted probabilities of customer churn using the pruned decision
+# tree and testing dataset.
+
+tree_probabilities <- predict(
+  tree_model_pruned,
+  newdata = test_data,
+  type = "prob"
+)[, "Yes"]
+
+# Examine the first six predicted probabilities.
+
+head(tree_probabilities)
+
+# Convert predicted probabilities into binary classifications using a 
+# classification threshold of 0.5.
+
+tree_predictions <- factor(
+  ifelse(tree_probabilities >= 0.5, "Yes", "No"),
+  levels = c("No", "Yes")
+)
+
+# Examine the distribution of predicted classifications.
+
+table(tree_predictions)
+
+# ANALYSIS:
+
+# The decision tree predicts that 1198 customers will remain
+# with the company, while 211 customers will churn.
+
+# The relatively low proportion of predicted churn cases
+# suggests that the model may struggle to identify customers
+# who actually churn. This will be examined through the
+# confusion matrix and classification metrics.
+
+# step 7: MODEL PERFOMANCE EVALUATION
+
+# Construct a confusion matrix to compare the predicted classifications against
+# the actual customer churn outcomes.
+
+tree_cm <- table(
+  Actual = test_data$Churn,
+  Predicted = tree_predictions
+)
+
+tree_cm
+
+# ANALYSIS:
+
+# The decision tree correctly classified 1114 out of 1409 customers, achieving
+# an accuracy of 79.06%.
+
+# However, 229 customers who actually churned were incorrectly classified as
+# retained, highlighting the model's difficulty in identifying customer churn.
+
+# Extract the classification outcomes from the confusion matrix.
+
+tree_TN <- tree_cm["No", "No"]
+tree_FP <- tree_cm["No", "Yes"]
+tree_FN <- tree_cm["Yes", "No"]
+tree_TP <- tree_cm["Yes", "Yes"]
+
+# Calculate the classification performance metrics.
+
+tree_accuracy <- (tree_TP + tree_TN) / sum(tree_cm)
+
+tree_precision <- tree_TP / (tree_TP + tree_FP)
+
+tree_recall <- tree_TP / (tree_TP + tree_FN)
+
+tree_specificity <- tree_TN / (tree_TN + tree_FP)
+
+tree_f1 <- 2 * (tree_precision * tree_recall) /
+  (tree_precision + tree_recall)
+
+# Combine the performance metrics into a summary table.
+
+tree_metrics <- data.frame(
+  Accuracy = tree_accuracy,
+  Precision = tree_precision,
+  Recall = tree_recall,
+  Specificity = tree_specificity,
+  F1_Score = tree_f1
+)
+
+# Display the performance metrics to four decimal places.
+
+round(tree_metrics, 4)
+
+# ANALYSIS:
+
+# The decision tree achieved an accuracy of 79.06% and a precision of 68.72%.
+
+# However, the low recall of 38.77% compared to a specificity of 93.62% shows
+# that the model is much better at identifying retained customers.
+
+# This highlights the limitations of relying solely on accuracy when evaluating
+# an imbalanced dataset.
+
+# Generate the ROC curve using predicted probabilities.
+
+tree_roc <- roc(
+  response = test_data$Churn,
+  predictor = tree_probabilities,
+  levels = c("No", "Yes"),
+  direction = "<"
+)
+
+# Calculate the area under the ROC curve.
+
+auc(tree_roc)
+
+# Visualise the ROC curve for the decision tree.
+
+plot(
+  tree_roc,
+  col = "steelblue",
+  lwd = 2,
+  main = "ROC Curve - Decision Tree",
+  legacy.axes = TRUE
+)
+
+# ANALYSIS:
+
+# The ROC curve lies above the diagonal reference line, showing that the
+# decision tree performs better than random guessing.
+
+# With an AUC of 0.7955, the model is reasonably good at distinguishing between
+# customers who churn and those
+# who remain with the company.
+
+# The curve is less smooth than the logistic regression curve because the pruned
+# tree produces fewer distinct predicted probabilities.
+
+################################################################################
+#
+# SECTION 6:DEEP NEURAL NETWORK CLASSIFICATION
+#
+################################################################################
 
 
 
