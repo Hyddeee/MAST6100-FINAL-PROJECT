@@ -1567,7 +1567,6 @@ dnn_roc <- roc(response = test_data$Churn,
                levels = c("No", "Yes"),
                direction = "<")
 
-
 # Calculate the area under the ROC curve.
 
 auc(dnn_roc)
@@ -1578,8 +1577,190 @@ plot(dnn_roc, col = "steelblue", lwd = 2,
      main = "ROC Curve - Deep Neural Network",
      legacy.axes = TRUE)
 
+# ANALYSIS:
+# The ROC curve lies well above the diagonal reference line, showing that the
+# model performs better than random guessing. An AUC of 0.8446 indicates that
+# the neural network is good at distinguishing between customers who churn
+# and those who remain with the company.
 
+################################################################################
+#
+# SECTION 7: 
+#
+################################################################################
 
+# Compare the predictive performance of the three classification models using
+# the same testing dataset and evaluation metrics.
+
+# STEP 1: CREATING A PERFORMANCE COMPARISON TABLE
+
+# Combine the performance metrics from all three models.
+
+model_comparison <- rbind(logistic_metrics,
+                          tree_metrics,
+                          dnn_metrics)
+
+# Add the corresponding model names.
+
+model_comparison$Model <- c("Logistic Regression",
+                            "Decision Tree",
+                            "Deep Neural Network")
+
+# Add the AUC value for each model
+
+model_comparison$AUC <- c(as.numeric(auc(logistic_roc)),
+                          as.numeric(auc(tree_roc)),
+                          as.numeric(auc(dnn_roc)))
+
+# Rearrange the columns so the model name appears first.
+
+model_comparison <- model_comparison %>% select(Model, everything())
+
+# Round the performance metrics to four decimal places.
+
+model_comparison <- model_comparison %>%
+  mutate(across(where(is.numeric), ~ round(.x, 4)))
+
+# Display the model comparison table.
+
+model_comparison
+
+# ANALYSIS:
+# Logistic regression achieved the highest accuracy, recall, F1-score and AUC
+# across the three models. The decision tree achieved the highest precision and
+# specificity but had the lowest recall. The neural network performed similarly
+# to logistic regression in terms of AUC.
+
+# STEP 2: VISUALISING CLASSIFICATION PERFORMANCE
+
+# Reshape the comparison table for visualisation.
+
+comparison_long <- model_comparison %>%
+  pivot_longer(cols = -Model,
+               names_to = "Metric",
+               values_to = "Score")
+
+# Create a grouped bar chart to compare model performance.
+
+ggplot(comparison_long, aes(x = Metric, y = Score, fill = Model)) +
+  geom_col(position = "dodge") +
+  labs(title = "Classification Model Performance Comparison",
+       x = "Performance Metric",
+       y = "Score",
+       fill = "Model") +
+  scale_y_continuous(limits = c(0, 1)) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+# ANALYSIS:
+# Logistic regression and the neural network show similar performance across
+# most evaluation metrics. The decision tree achieved the highest specificity
+# but performed considerably worse in terms of recall. All three models are 
+# better at identifying retained customers than those who churn.
+
+# STEP 3: COMPARING ROC CURVES
+
+# Plot the ROC curve for logistic regression.
+
+plot(logistic_roc, col = "steelblue", lwd = 2,
+     main = "ROC Curve Comparison",
+     legacy.axes = TRUE)
+
+# Add the decision tree and neural network ROC curves.
+
+plot(tree_roc, col = "tomato", lwd = 2, add = TRUE)
+plot(dnn_roc, col = "forestgreen", lwd = 2, add = TRUE)
+
+# Add a legend to identify each model and its AUC value.
+
+legend("bottomright",
+       legend = c("Logistic Regression (AUC = 0.8465)",
+                  "Decision Tree (AUC = 0.7955)",
+                  "Deep Neural Network (AUC = 0.8446)"),
+       col = c("steelblue", "tomato", "forestgreen"),
+       lwd = 2,
+       cex = 0.8,
+       bty = "n")
+
+# ANALYSIS:
+# All three models perform better than random guessing. Logistic regression and
+# the neural network show very similar performance, with AUC values of 0.8465
+# and 0.8446 respectively. The decision tree achieved the lowest AUC of 0.7955,
+# indicating a weaker ability to distinguish between retained and churned
+# customers.
+
+################################################################################
+#
+# SECTION 8: CONCLUSION AND KEY FINDINGS
+#
+################################################################################
+
+# SUMMARY OF KEY FINDINGS
+
+# This project examined customer churn through the application
+# of three classification models: logistic regression,
+# decision tree and deep neural network.
+
+# The exploratory data analysis highlighted several variables
+# associated with customer churn, including contract type,
+# tenure, monthly charges, internet service and payment method.
+
+# Logistic regression provided the strongest overall performance,
+# achieving an accuracy of 81.83% and an AUC of 0.8465.
+# The neural network produced similar results, with an accuracy
+# of 80.34% and an AUC of 0.8446.
+
+# The decision tree was particularly effective at identifying
+# retained customers but was less successful at identifying
+# those who churned.
+
+# Across all three models, retained customers were classified
+# more successfully than churned customers. This may be partly
+# attributed to the unequal distribution of churn outcomes
+# within the dataset.
+
+# MODEL SELECTION AND JUSTIFICATION
+
+# Based on the evaluation results, logistic regression was selected as the most
+# suitable model for predicting customer churn.
+
+# The model achieved the highest accuracy, recall, F1-score and AUC, providing
+# a better overall balance between identifying retained and churned customers.
+
+# Although the neural network produced similar results, its additional
+# complexity did not lead to an improvement in predictive performance.
+
+# Logistic regression also offers greater interpretability, making it easier to
+# understand how customer characteristics are associated with churn.
+
+# However, the small difference in AUC between logistic regression and the
+# neural network does not necessarily indicate a statistically significant
+# difference.
+
+# Considering predictive performance, model complexity and interpretability,
+# logistic regression was considered the most appropriate model for this project.
+
+# LIMITATIONS AND FUTURE IMPROVEMENTS
+
+# One of the main limitations of this project was the class imbalance, as
+# retained customers accounted for a much larger proportion of the dataset than
+# churned customers. This may have contributed to the lower recall across
+# all three classification models.
+
+# Multicollinearity was also identified within the logistic regression model,
+# which may affect the reliability and interpretation of individual coefficient
+# estimates.
+
+# The decision tree may have oversimplified some relationships, while the neural
+# network required greater computational resources and was more difficult to
+# interpret.
+
+# Further improvements could include addressing class imbalance, exploring
+# alternative classification thresholds and carrying out more extensive
+# hyperparameter tuning.
+
+# Future research could also use additional customer data to assess whether
+# the models perform equally well across different customer populations.
 
 
 
